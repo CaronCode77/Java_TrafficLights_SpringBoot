@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Java Traffic Lights</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font-family: system-ui, sans-serif;
+            background: #101820;
+            color: #f3f6f8;
+        }
+        body { margin: 0; padding: 2rem 1rem; }
+        main { max-width: 900px; margin: auto; }
+        h1 { margin-bottom: .35rem; }
+        .intro, .hint { color: #c1ccd5; }
+        .signals { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+        .direction { background: #1c2933; border: 1px solid #40515e; border-radius: 12px; padding: 1rem; }
+        .direction h2 { font-size: 1.1rem; margin: 0 0 1rem; }
+        .lamps { display: flex; justify-content: center; gap: .75rem; background: #080d11; border-radius: 10px; padding: 1rem; }
+        .lamp { width: 52px; height: 52px; border-radius: 50%; background: #303940; border: 2px solid #66727a; }
+        .lamp.on.red { background: #ff4545; box-shadow: 0 0 18px #ff4545; }
+        .lamp.on.yellow { background: #ffd447; box-shadow: 0 0 18px #ffd447; }
+        .lamp.on.green { background: #43df75; box-shadow: 0 0 18px #43df75; }
+        .lamp.on.blue { background: #42a5ff; box-shadow: 0 0 18px #42a5ff; }
+        .walk { min-height: 1.5em; text-align: center; font-weight: 700; color: #9daab3; }
+        .walk.active { color: #43df75; }
+        .status { background: #1c2933; border-left: 4px solid #42a5ff; border-radius: 6px; padding: 1rem; }
+        .status strong { display: block; margin-bottom: .25rem; }
+        .controls { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+        button { border: 0; border-radius: 7px; padding: .75rem 1rem; background: #2672bd; color: white; font: inherit; font-weight: 650; cursor: pointer; }
+        button:hover { background: #358bdc; }
+        button.emergency { background: #9a3e27; }
+        button.emergency.active { background: #f15b35; color: #160b08; }
+        button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+        #error { min-height: 1.5em; color: #ff9a83; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Java Traffic Lights</h1>
+    <p class="intro">A live intersection simulation. Controls and traffic phases are managed by the Java server.</p>
+
+    <section class="signals" aria-label="Intersection signals">
+        <article class="direction">
+            <h2>North / South</h2>
+            <div class="lamps" aria-label="North/South vehicle lights">
+                <span id="ns-red" class="lamp red"></span>
+                <span id="ns-yellow" class="lamp yellow"></span>
+                <span id="ns-green" class="lamp green"></span>
+                <span id="ns-blue" class="lamp blue"></span>
+            </div>
+            <p id="ns-walk" class="walk">Pedestrians: WAIT</p>
+        </article>
+        <article class="direction">
+            <h2>East / West</h2>
+            <div class="lamps" aria-label="East/West vehicle lights">
+                <span id="ew-red" class="lamp red"></span>
+                <span id="ew-yellow" class="lamp yellow"></span>
+                <span id="ew-green" class="lamp green"></span>
+                <span id="ew-blue" class="lamp blue"></span>
+            </div>
+            <p id="ew-walk" class="walk">Pedestrians: WAIT</p>
+        </article>
+    </section>
+
+    <section class="status" aria-live="polite">
+        <strong id="phase">Connecting to simulation…</strong>
+        <span id="status">Loading current state</span>
+        <span id="countdown"></span>
+    </section>
+
+    <div class="controls" aria-label="Intersection controls">
+        <button type="button" data-pedestrian="ns">Request N/S crossing</button>
+        <button type="button" data-pedestrian="ew">Request E/W crossing</button>
+        <button type="button" class="emergency" data-emergency="ns">Toggle N/S emergency</button>
+        <button type="button" class="emergency" data-emergency="ew">Toggle E/W emergency</button>
+    </div>
+    <p class="hint">Pedestrian requests are served during a safe crossing phase. Emergency mode takes priority at the next safe transition.</p>
+    <p id="error" role="alert"></p>
+</main>
+<script>
+    const directions = ["ns", "ew"];
+    const setLamp = (direction, color, on) => {
+        document.getElementById(`${direction}-${color}`).classList.toggle("on", on);
+    };
+
+    async function updateState() {
+        const response = await fetch("/api/state");
+        if (!response.ok) throw new Error(`State request failed (${response.status})`);
+        const state = await response.json();
+        for (const direction of directions) {
+            for (const color of ["red", "yellow", "green", "blue"]) {
+                setLamp(direction, color, state[`${direction}${color[0].toUpperCase()}${color.slice(1)}`]);
+            }
+            const walking = state[`${direction}Walk`];
+            const walkLabel = document.getElementById(`${direction}-walk`);
+            walkLabel.textContent = walking
+                ? "Pedestrians: WALK"
+                : state[`${direction}PedestrianPending`]
+                    ? "Pedestrians: REQUEST QUEUED"
+                    : "Pedestrians: WAIT";
+            walkLabel.classList.toggle("active", walking);
+            const emergencyButton = document.querySelector(`[data-emergency="${direction}"]`);
+            const emergencyActive = state[`${direction}EmergencyActive`];
+            emergencyButton.classList.toggle("active", emergencyActive);
+            emergencyButton.setAttribute("aria-pressed", emergencyActive);
+        }
+        document.getElementById("phase").textContent = state.phase.replaceAll("_", " ");
+        document.getElementById("status").textContent = state.status;
+        document.getElementById("countdown").textContent =
+            ` (${Math.ceil(state.remainingSeconds)}s remaining)`;
+    }
+
+    async function sendControl(path) {
+        const response = await fetch(path, { method: "POST" });
+        if (!response.ok) throw new Error(`Control request failed (${response.status})`);
+        document.getElementById("error").textContent = "";
+        await updateState();
+    }
+
+    document.querySelectorAll("[data-pedestrian]").forEach(button => {
+        button.addEventListener("click", async () => {
+            try {
+                await sendControl(`/api/pedestrians/${button.dataset.pedestrian}`);
+            } catch (error) {
+                document.getElementById("error").textContent = error.message;
+            }
+        });
+    });
+    document.querySelectorAll("[data-emergency]").forEach(button => {
+        button.addEventListener("click", async () => {
+            try {
+                await sendControl(`/api/emergencies/${button.dataset.emergency}/toggle`);
+            } catch (error) {
+                document.getElementById("error").textContent = error.message;
+            }
+        });
+    });
+
+    async function poll() {
+        try {
+            await updateState();
+            document.getElementById("error").textContent = "";
+        } catch (error) {
+            document.getElementById("error").textContent = error.message;
+        }
+    }
+    poll();
+    setInterval(poll, 500);
+</script>
+</body>
+</html>
