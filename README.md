@@ -1,8 +1,6 @@
 # Java Traffic Lights
 
-A browser-based traffic-intersection simulation built with Java 17 and Spring Boot.
-The Java server coordinates the traffic phases and serves the web interface; no
-desktop display or JavaFX installation is needed.
+This is a converted ComSci project from Java FX to Springboot (AI pair programming), now a browser-based traffic-intersection simulation built with Java 17 and Spring Boot. The Java server coordinates the traffic phases and serves the web interface; no desktop display or JavaFX installation is needed.
 
 ## Run in GitHub Codespaces
 
@@ -33,7 +31,5 @@ mvn test
 
 ## Use the simulation
 
-The page shows live N/S and E/W vehicle and pedestrian signals. Pedestrian
-buttons queue crossings for the next safe phase. Emergency buttons toggle an
-emergency vehicle request, which takes priority at the next phase transition.
-The server exposes the current state at `GET /api/state`.
+The page shows live N/S and E/W vehicle and pedestrian signals. Pedestrian buttons queue crossings for the next safe phase. Emergency buttons toggle an 
+emergency vehicle request, which takes priority at the next phase transition. The server exposes the current state at `GET /api/state`.
